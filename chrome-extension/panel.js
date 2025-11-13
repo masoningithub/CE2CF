@@ -1,16 +1,15 @@
-// Configuration
-const WORKER_URL = 'https://ai.example.com/query';
-const AUTH_TOKEN = 'my-hardcoded-token';
+// panel.js
+import { CONFIG } from './config.js';
 
 // DOM elements
 const userInput = document.getElementById('userInput');
 const sendBtn = document.getElementById('sendBtn');
 const result = document.getElementById('result');
 
-// Event listener for Send button
+// 点击发送
 sendBtn.addEventListener('click', handleSend);
 
-// Allow sending with Enter (Ctrl+Enter for new line)
+// 回车发送（Shift/Ctrl + Enter 换行）
 userInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey) {
     e.preventDefault();
@@ -18,87 +17,82 @@ userInput.addEventListener('keydown', (e) => {
   }
 });
 
-/**
- * Handle the send button click
- */
 async function handleSend() {
-  const input = userInput.value.trim();
+  const text = userInput.value.trim();
 
-  // Validate input
-  if (!input) {
-    showError('Please enter a message');
+  if (!text) {
+    showError('Please enter a message.');
     return;
   }
 
-  // Disable button and show loading state
+  // 如果要求带 token 但没填，就直接提示
+  if (CONFIG.USE_AUTH_TOKEN && (!CONFIG.EXT_AUTH_TOKEN || CONFIG.EXT_AUTH_TOKEN === 'REPLACE_WITH_YOUR_TOKEN')) {
+    showError('Auth token is not set. Please set EXT_AUTH_TOKEN in config.js.');
+    return;
+  }
+
   sendBtn.disabled = true;
   showLoading();
 
   try {
-    // Call the Cloudflare Worker
-    const response = await fetch(WORKER_URL, {
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+
+    if (CONFIG.USE_AUTH_TOKEN) {
+      headers['x-ext-token'] = CONFIG.EXT_AUTH_TOKEN;
+    }
+
+    const resp = await fetch(CONFIG.WORKER_URL, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-ext-token': AUTH_TOKEN
-      },
+      headers,
       body: JSON.stringify({
-        user_input: input
+        user_input: text
       })
     });
 
-    // Parse the response
-    const data = await response.json();
-
-    // Handle different response statuses
-    if (!response.ok) {
-      throw new Error(data.error || `Server error: ${response.status}`);
+    // 先尝试解析 JSON
+    let data;
+    try {
+      data = await resp.json();
+    } catch (e) {
+      throw new Error('Invalid JSON from server');
     }
 
-    // Check if we got an answer
+    if (!resp.ok) {
+      throw new Error(data.error || `Server error: ${resp.status}`);
+    }
+
     if (data.answer) {
       showAnswer(data.answer);
     } else if (data.error) {
       showError(data.error);
     } else {
-      showError('Unexpected response format');
+      showError('Unexpected response format.');
     }
-
-  } catch (error) {
-    console.error('Error:', error);
-
-    // Show user-friendly error messages
-    if (error.name === 'TypeError' && error.message.includes('fetch')) {
-      showError('Network error: Unable to connect to server. Please check your internet connection.');
+  } catch (err) {
+    console.error(err);
+    if (err.name === 'TypeError' && err.message.includes('fetch')) {
+      showError('Network error: unable to reach the AI server.');
     } else {
-      showError(`Error: ${error.message}`);
+      showError(err.message);
     }
   } finally {
-    // Re-enable the button
     sendBtn.disabled = false;
   }
 }
 
-/**
- * Show loading state
- */
 function showLoading() {
   result.textContent = 'Thinking...';
   result.className = 'visible loading';
 }
 
-/**
- * Show the AI answer
- */
 function showAnswer(answer) {
   result.textContent = answer;
   result.className = 'visible';
 }
 
-/**
- * Show an error message
- */
-function showError(message) {
-  result.textContent = message;
+function showError(msg) {
+  result.textContent = msg;
   result.className = 'visible error';
 }

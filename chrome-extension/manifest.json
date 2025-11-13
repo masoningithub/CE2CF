@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AI Assistant Side Panel",
   "version": "1.0.0",
-  "description": "A Chrome side panel extension that queries an AI assistant via Cloudflare Worker",
+  "description": "A Chrome side panel extension that queries an AI assistant",
   "side_panel": {
     "default_path": "panel.html"
   },
